@@ -1,0 +1,9 @@
+[package]
+name = "sdt-hardware-provider-android"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-hardware = { path = "../sdt-hardware" }
+serde_json = "1"
+sdt-usb-bridge-protocol = { path = "../sdt-usb-bridge-protocol" }

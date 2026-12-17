@@ -1,0 +1,10 @@
+[package]
+name = "sdt-adapter-optical"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-hardware = { path = "../sdt-hardware" }
+sdt-driver-cp2102 = { path = "../sdt-driver-cp2102" }
+sdt-transport = { path = "../sdt-transport" }
+sdt-transport-optical = { path = "../sdt-transport-optical" }

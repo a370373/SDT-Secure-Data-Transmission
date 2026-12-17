@@ -1,0 +1,20 @@
+# Rust build artifacts
+/target/
+
+# Temporary files
+/tmp/
+
+# Development patch script
+/patch_sdt_cli.py
+
+# Secret keys
+*.psk
+*.key
+.env
+
+# Logs
+*.log
+
+# Backup files
+*.bak
+*.tmp

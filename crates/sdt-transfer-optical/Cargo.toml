@@ -1,0 +1,16 @@
+[package]
+name = "sdt-transfer-optical"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-transport = { path = "../sdt-transport" }
+sdt-transport-tcp = { path = "../sdt-transport-tcp" }
+sdt-session = { path = "../sdt-session" }
+sdt-crypto = { path = "../sdt-crypto" }
+sdt-core = { path = "../sdt-core" }
+sdt-protocol = { path = "../sdt-protocol" }
+sdt-transport-optical = { path = "../sdt-transport-optical" }
+
+
+sdt-transfer = { path = "../sdt-transfer" }

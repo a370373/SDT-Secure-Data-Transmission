@@ -1,0 +1,11 @@
+[package]
+name = "sdt-transport-tcp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-protocol = { path = "../sdt-protocol" }
+sdt-session = { path = "../sdt-session" }
+sdt-core = { path = "../sdt-core" }
+
+sdt-transfer = { path = "../sdt-transfer" }

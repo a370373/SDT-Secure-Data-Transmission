@@ -1,0 +1,9 @@
+[package]
+name = "sdt-session"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-core = { path = "../sdt-core" }
+snow = "0.10.0"
+sdt-protocol = { path = "../sdt-protocol" }

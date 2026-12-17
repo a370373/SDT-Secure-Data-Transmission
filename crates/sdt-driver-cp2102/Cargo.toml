@@ -1,0 +1,7 @@
+[package]
+name = "sdt-driver-cp2102"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-hardware = { path = "../sdt-hardware" }

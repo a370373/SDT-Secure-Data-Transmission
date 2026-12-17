@@ -1,0 +1,25 @@
+[package]
+name = "sdt-cli"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-core = { path = "../sdt-core" }
+sdt-transport-tcp = { path = "../sdt-transport-tcp" }
+getrandom = "0.3"
+sdt-transfer = { path = "../sdt-transfer" }
+sdt-transport-optical = { path = "../sdt-transport-optical" }
+sdt-transfer-optical = { path = "../sdt-transfer-optical" }
+sdt-transport = { path = "../sdt-transport" }
+sdt-adapter-optical = { path = "../sdt-adapter-optical" }
+sdt-driver-cp2102 = { path = "../sdt-driver-cp2102" }
+sdt-hardware = { path = "../sdt-hardware" }
+
+
+[features]
+default = []
+termux-provider = ["dep:sdt-hardware-provider-android"]
+
+[dependencies.sdt-hardware-provider-android]
+path = "../sdt-hardware-provider-android"
+optional = true

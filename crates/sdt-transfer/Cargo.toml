@@ -1,0 +1,9 @@
+[package]
+name = "sdt-transfer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdt-core = { path = "../sdt-core" }
+sdt-protocol = { path = "../sdt-protocol" }
+sdt-session = { path = "../sdt-session" }

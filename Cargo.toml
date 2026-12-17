@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+
+members = [
+    "crates/sdt-core",
+    "crates/sdt-protocol",
+    "crates/sdt-crypto",
+    "crates/sdt-encoding",
+    "crates/sdt-session",
+    "crates/sdt-transport",
+    "crates/sdt-transport-tcp",
+    "crates/sdt-transport-optical",
+    "crates/sdt-adapter-optical",
+    "crates/sdt-hardware",
+    "crates/sdt-driver-cp2102",
+    "crates/sdt-hardware-provider-android",
+    "crates/sdt-usb-bridge",
+    "crates/sdt-usb-bridge-protocol",
+    "crates/sdt-transfer-optical",
+    "crates/sdt-transfer",
+    "crates/sdt-cli",
+]
