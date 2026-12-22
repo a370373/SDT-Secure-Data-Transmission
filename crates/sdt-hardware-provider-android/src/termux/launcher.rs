@@ -76,7 +76,7 @@ impl TermuxUsbLauncher {
 
         // The Termux API accepts a callback command string.
         // Quote paths so spaces and shell metacharacters are preserved.
-        let callback = format!("{} --socket {}", shell_quote(bridge), shell_quote(socket),);
+        let callback = build_callback(bridge, socket);
 
         let mut command = Command::new("termux-usb");
 
@@ -107,9 +107,12 @@ impl TermuxUsbLauncher {
     }
 }
 
-/// Quote one argument for a POSIX shell command string.
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
+/// Build the command string consumed by Termux's callback script.
+///
+/// The callback script expands TERMUX_CALLBACK as an unquoted command.
+/// Therefore, paths must not contain whitespace or shell metacharacters.
+fn build_callback(bridge: &str, socket: &str) -> String {
+    format!("{bridge} --socket {socket}")
 }
 
 fn supports_option(help: &str, option: &str) -> bool {
@@ -126,26 +129,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quotes_plain_paths() {
+    fn builds_termux_callback_without_shell_quotes() {
         assert_eq!(
-            shell_quote("/data/local/bin/bridge"),
-            "'/data/local/bin/bridge'"
-        );
-    }
-
-    #[test]
-    fn quotes_paths_with_spaces() {
-        assert_eq!(
-            shell_quote("/data/my files/bridge"),
-            "'/data/my files/bridge'"
-        );
-    }
-
-    #[test]
-    fn escapes_single_quotes() {
-        assert_eq!(
-            shell_quote("/data/user's/bridge"),
-            "'/data/user'\\''s/bridge'"
+            build_callback(
+                "/data/data/com.termux/files/home/sdt-usb-bridge",
+                "/data/data/com.termux/files/usr/tmp/sdt-123-0.sock",
+            ),
+            "/data/data/com.termux/files/home/sdt-usb-bridge --socket /data/data/com.termux/files/usr/tmp/sdt-123-0.sock"
         );
     }
 
