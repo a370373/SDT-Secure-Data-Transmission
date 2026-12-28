@@ -117,7 +117,9 @@ impl<I: OpticalIo> OpticalTransport<I> {
         }
 
         let mut byte = [0u8; 1];
-        self.io.read_exact(&mut byte)?;
+        self.io.read_exact(&mut byte).map_err(|error| {
+            io::Error::new(error.kind(), format!("reading optical sync byte: {error}"))
+        })?;
         Ok(byte[0])
     }
 
@@ -149,7 +151,12 @@ impl<I: OpticalIo> OpticalTransport<I> {
             candidate.resize(ENCODED_HEADER_SIZE, 0);
 
             for slot in candidate.iter_mut().skip(encoded_sync.len()) {
-                *slot = self.read_next_byte()?;
+                *slot = self.read_next_byte().map_err(|error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!("reading optical encoded header: {error}"),
+                    )
+                })?;
                 scanned = scanned.saturating_add(1);
             }
 
@@ -189,7 +196,14 @@ impl<I: OpticalIo> OpticalTransport<I> {
                 .ok_or(OpticalError::MalformedFrame)?;
 
             let mut encoded_remaining = vec![0u8; remaining_encoded_length];
-            self.io.read_exact(&mut encoded_remaining)?;
+            self.io
+                .read_exact(&mut encoded_remaining)
+                .map_err(|error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!("reading optical encoded payload: {error}"),
+                    )
+                })?;
 
             let decoded_remaining = decode(&encoded_remaining)?;
             let mut complete_frame = decoded_header;

@@ -470,6 +470,13 @@ impl Read for TermuxUsbSession {
                     ));
                 }
 
+                if data.is_empty() {
+                    eprintln!(
+                        "[SDT USB READ] zero-byte read: endpoint=0x{:02x}, requested={} bytes",
+                        endpoints.in_endpoint, length
+                    );
+                }
+
                 buffer[..data.len()].copy_from_slice(&data);
                 Ok(data.len())
             }
