@@ -24,6 +24,7 @@ use sdt_usb_bridge_protocol::{
 use crate::backend::ANDROID_PROVIDER_ID;
 
 const USB_TRANSFER_TIMEOUT_MS: u32 = 5_000;
+const IPC_READ_TIMEOUT_SECS: u64 = 15;
 
 /// Result of a USB control transfer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +60,7 @@ impl TermuxUsbSession {
     pub(crate) fn connect(mut stream: UnixStream, mut child: Child) -> Result<Self, HardwareError> {
         let result = (|| {
             stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
+                .set_read_timeout(Some(Duration::from_secs(IPC_READ_TIMEOUT_SECS)))
                 .map_err(|error| format!("failed to set IPC read timeout: {error}"))?;
 
             stream
