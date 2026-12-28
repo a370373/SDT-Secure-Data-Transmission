@@ -378,7 +378,13 @@ impl UsbBridge {
         };
 
         if result != LIBUSB_SUCCESS {
-            return Err(libusb_error("libusb_bulk_transfer (write)", result));
+            return Err(format!(
+                "{}; endpoint=0x{:02x}; transferred={}/{} bytes",
+                libusb_error("libusb_bulk_transfer (write)", result),
+                endpoint,
+                transferred,
+                data.len(),
+            ));
         }
 
         if transferred < 0 || transferred as usize > data.len() {
