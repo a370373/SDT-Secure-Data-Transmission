@@ -459,7 +459,15 @@ impl Read for TermuxUsbSession {
                 length: length as u32,
                 timeout_ms: USB_TRANSFER_TIMEOUT_MS,
             })
-            .map_err(|error| io::Error::other(error.to_string()))?;
+            .map_err(|error| {
+                let message = error.to_string();
+                let kind = if message.contains("LIBUSB_ERROR_TIMEOUT") {
+                    io::ErrorKind::TimedOut
+                } else {
+                    io::ErrorKind::Other
+                };
+                io::Error::new(kind, message)
+            })?;
 
         match response {
             BridgeResponse::BulkData(data) => {
@@ -471,10 +479,13 @@ impl Read for TermuxUsbSession {
                 }
 
                 if data.is_empty() {
-                    eprintln!(
-                        "[SDT USB READ] zero-byte read: endpoint=0x{:02x}, requested={} bytes",
-                        endpoints.in_endpoint, length
-                    );
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!(
+                            "USB bulk read returned no data: endpoint=0x{:02x}, requested={} bytes",
+                            endpoints.in_endpoint, length
+                        ),
+                    ));
                 }
 
                 buffer[..data.len()].copy_from_slice(&data);

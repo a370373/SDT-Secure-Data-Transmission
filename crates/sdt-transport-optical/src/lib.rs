@@ -14,6 +14,8 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use sdt_encoding::{EncodingError, decode, encode};
 use sdt_transport::Transport;
@@ -107,6 +109,56 @@ impl<I: OpticalIo> OpticalTransport<I> {
         self.io
     }
 
+    /// Read an exact amount of data while allowing temporary USB timeouts.
+    ///
+    /// The timeout is an idle timeout: receiving bytes resets the deadline.
+    /// A real EOF remains an error and is never treated as temporary silence.
+    fn read_exact_with_idle_timeout(&mut self, buffer: &mut [u8], context: &str) -> io::Result<()> {
+        const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+        let mut offset = 0;
+        let mut last_progress = Instant::now();
+
+        while offset < buffer.len() {
+            match self.io.read(&mut buffer[offset..]) {
+                Ok(0) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        format!("{context}: stream reached EOF"),
+                    ));
+                }
+                Ok(count) => {
+                    offset += count;
+                    last_progress = Instant::now();
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    continue;
+                }
+                Err(error)
+                    if error.kind() == io::ErrorKind::TimedOut
+                        || error.kind() == io::ErrorKind::WouldBlock =>
+                {
+                    if last_progress.elapsed() >= IDLE_TIMEOUT {
+                        return Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            format!(
+                                "{context}: no data received for {} seconds",
+                                IDLE_TIMEOUT.as_secs()
+                            ),
+                        ));
+                    }
+
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => {
+                    return Err(io::Error::new(error.kind(), format!("{context}: {error}")));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn inner_mut(&mut self) -> &mut I {
         &mut self.io
     }
@@ -117,9 +169,7 @@ impl<I: OpticalIo> OpticalTransport<I> {
         }
 
         let mut byte = [0u8; 1];
-        self.io.read_exact(&mut byte).map_err(|error| {
-            io::Error::new(error.kind(), format!("reading optical sync byte: {error}"))
-        })?;
+        self.read_exact_with_idle_timeout(&mut byte, "reading optical sync byte")?;
         Ok(byte[0])
     }
 
@@ -196,14 +246,10 @@ impl<I: OpticalIo> OpticalTransport<I> {
                 .ok_or(OpticalError::MalformedFrame)?;
 
             let mut encoded_remaining = vec![0u8; remaining_encoded_length];
-            self.io
-                .read_exact(&mut encoded_remaining)
-                .map_err(|error| {
-                    io::Error::new(
-                        error.kind(),
-                        format!("reading optical encoded payload: {error}"),
-                    )
-                })?;
+            self.read_exact_with_idle_timeout(
+                &mut encoded_remaining,
+                "reading optical encoded payload",
+            )?;
 
             let decoded_remaining = decode(&encoded_remaining)?;
             let mut complete_frame = decoded_header;
