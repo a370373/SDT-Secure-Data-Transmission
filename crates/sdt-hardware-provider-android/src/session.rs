@@ -1,6 +1,6 @@
 //! Active USB Bridge session for the Android hardware provider.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::process::{Child, ExitStatus};
@@ -40,6 +40,7 @@ struct BulkEndpointConfig {
     alternate_setting: u8,
     in_endpoint: u8,
     out_endpoint: u8,
+    in_max_packet_size: usize,
 }
 
 /// Active session connected to the SDT USB Bridge.
@@ -52,6 +53,7 @@ pub struct TermuxUsbSession {
     claimed_interfaces: HashSet<u8>,
     active_alternate_settings: HashMap<u8, u8>,
     bulk_endpoints: Option<BulkEndpointConfig>,
+    rx_buffer: VecDeque<u8>,
     closed: bool,
 }
 
@@ -109,6 +111,7 @@ impl TermuxUsbSession {
                     claimed_interfaces: HashSet::new(),
                     active_alternate_settings: HashMap::new(),
                     bulk_endpoints: None,
+                    rx_buffer: VecDeque::new(),
                     closed: false,
                 })
             }
@@ -260,6 +263,7 @@ impl TermuxUsbSession {
                     .is_some_and(|endpoints| endpoints.interface_number == interface_number)
                 {
                     self.bulk_endpoints = None;
+                    self.rx_buffer.clear();
                 }
 
                 Ok(())
@@ -294,6 +298,7 @@ impl TermuxUsbSession {
                     .is_some_and(|endpoints| endpoints.interface_number == interface_number)
                 {
                     self.bulk_endpoints = None;
+                    self.rx_buffer.clear();
                 }
 
                 Ok(())
@@ -359,30 +364,39 @@ impl TermuxUsbSession {
                 ))
             })?;
 
-        let is_bulk_endpoint = |address: u8| {
+        let find_bulk_endpoint = |address: u8| {
             interface
                 .endpoints
                 .iter()
-                .any(|endpoint| endpoint.address == address && endpoint.attributes & 0x03 == 0x02)
+                .find(|endpoint| endpoint.address == address && endpoint.attributes & 0x03 == 0x02)
         };
 
-        if !is_bulk_endpoint(in_endpoint) {
-            return Err(provider_error(format!(
+        let in_descriptor = find_bulk_endpoint(in_endpoint).ok_or_else(|| {
+            provider_error(format!(
                 "Endpoint 0x{in_endpoint:02x} is not a bulk endpoint in the selected interface"
-            )));
-        }
+            ))
+        })?;
 
-        if !is_bulk_endpoint(out_endpoint) {
+        if find_bulk_endpoint(out_endpoint).is_none() {
             return Err(provider_error(format!(
                 "Endpoint 0x{out_endpoint:02x} is not a bulk endpoint in the selected interface"
             )));
         }
 
+        let in_max_packet_size = usize::from(in_descriptor.max_packet_size);
+        if in_max_packet_size == 0 || in_max_packet_size > MAX_USB_TRANSFER_SIZE {
+            return Err(provider_error(format!(
+                "Invalid USB IN endpoint max packet size: {in_max_packet_size}"
+            )));
+        }
+
+        self.rx_buffer.clear();
         self.bulk_endpoints = Some(BulkEndpointConfig {
             interface_number,
             alternate_setting,
             in_endpoint,
             out_endpoint,
+            in_max_packet_size,
         });
 
         Ok(())
@@ -452,51 +466,67 @@ impl Read for TermuxUsbSession {
             ));
         }
 
-        let length = buffer.len().min(MAX_USB_TRANSFER_SIZE);
+        if self.rx_buffer.is_empty() {
+            let length = buffer
+                .len()
+                .max(endpoints.in_max_packet_size)
+                .min(MAX_USB_TRANSFER_SIZE);
 
-        let response = self
-            .request(&BridgeRequest::BulkRead {
-                endpoint: endpoints.in_endpoint,
-                length: length as u32,
-                timeout_ms: USB_TRANSFER_TIMEOUT_MS,
-            })
-            .map_err(|error| {
-                let message = error.to_string();
-                let kind = if message.contains("LIBUSB_ERROR_TIMEOUT") {
-                    io::ErrorKind::TimedOut
-                } else {
-                    io::ErrorKind::Other
-                };
-                io::Error::new(kind, message)
-            })?;
+            let response = self
+                .request(&BridgeRequest::BulkRead {
+                    endpoint: endpoints.in_endpoint,
+                    length: length as u32,
+                    timeout_ms: USB_TRANSFER_TIMEOUT_MS,
+                })
+                .map_err(|error| {
+                    let message = error.to_string();
+                    let kind = if message.contains("LIBUSB_ERROR_TIMEOUT") {
+                        io::ErrorKind::TimedOut
+                    } else {
+                        io::ErrorKind::Other
+                    };
+                    io::Error::new(kind, message)
+                })?;
 
-        match response {
-            BridgeResponse::BulkData(data) => {
-                if data.len() > length {
+            match response {
+                BridgeResponse::BulkData(data) => {
+                    if data.len() > length {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "Bridge returned more USB data than requested",
+                        ));
+                    }
+
+                    if data.is_empty() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            format!(
+                                "USB bulk read returned no data: endpoint=0x{:02x}, requested={} bytes",
+                                endpoints.in_endpoint, length
+                            ),
+                        ));
+                    }
+
+                    self.rx_buffer.extend(data);
+                }
+                other => {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        "Bridge returned more USB data than requested",
+                        format!("unexpected BulkRead response: {other:?}"),
                     ));
                 }
-
-                if data.is_empty() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        format!(
-                            "USB bulk read returned no data: endpoint=0x{:02x}, requested={} bytes",
-                            endpoints.in_endpoint, length
-                        ),
-                    ));
-                }
-
-                buffer[..data.len()].copy_from_slice(&data);
-                Ok(data.len())
             }
-            other => Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("unexpected BulkRead response: {other:?}"),
-            )),
         }
+
+        let count = buffer.len().min(self.rx_buffer.len());
+        for slot in &mut buffer[..count] {
+            *slot = self
+                .rx_buffer
+                .pop_front()
+                .expect("count is bounded by queue length");
+        }
+
+        Ok(count)
     }
 }
 
@@ -1379,7 +1409,7 @@ mod tests {
                 request,
                 BridgeRequest::BulkRead {
                     endpoint: 0x81,
-                    length: 8,
+                    length: 64,
                     timeout_ms: USB_TRANSFER_TIMEOUT_MS,
                 }
             ));
@@ -1537,11 +1567,11 @@ mod tests {
                 request,
                 BridgeRequest::BulkRead {
                     endpoint: 0x81,
-                    length: 4,
+                    length: 64,
                     timeout_ms: USB_TRANSFER_TIMEOUT_MS,
                 }
             ));
-            write_frame(&mut bridge, &BridgeResponse::BulkData(vec![1, 2, 3, 4, 5]))
+            write_frame(&mut bridge, &BridgeResponse::BulkData(vec![0; 65]))
                 .expect("Oversized BulkRead response should be sent");
 
             let request: BridgeRequest = read_frame(&mut bridge).expect("BulkWrite should arrive");
