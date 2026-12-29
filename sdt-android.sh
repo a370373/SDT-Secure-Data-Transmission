@@ -15,6 +15,10 @@ cargo build \
 # 設定 USB Bridge 路徑
 export SDT_USB_BRIDGE_PATH="$PWD/target/debug/sdt-usb-bridge"
 
+# USB Bridge 診斷日誌
+mkdir -p "$PWD/logs"
+export SDT_USB_BRIDGE_LOG="$PWD/logs/usb-bridge.log"
+
 # 清除畫面
 clear
 

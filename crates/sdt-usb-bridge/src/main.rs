@@ -6,12 +6,14 @@
 use std::collections::HashSet;
 use std::env;
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::ptr::{self, NonNull};
+use std::sync::{Mutex, OnceLock};
 
 use sdt_usb_bridge_protocol::{
     BridgeRequest, BridgeResponse, MAX_USB_TRANSFER_SIZE, PROTOCOL_VERSION,
@@ -24,6 +26,44 @@ const LIBUSB_OPTION_NO_DEVICE_DISCOVERY: c_int = 2;
 const LIBUSB_SUCCESS: c_int = 0;
 
 const F_GETFD: c_int = 1;
+
+static BRIDGE_LOG: OnceLock<Mutex<Option<File>>> = OnceLock::new();
+
+fn init_bridge_log(path: Option<&str>) -> Result<(), String> {
+    let file = match path {
+        Some(path) => Some(
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .map_err(|error| format!("failed to open Bridge log file {path:?}: {error}"))?,
+        ),
+        None => None,
+    };
+
+    BRIDGE_LOG
+        .set(Mutex::new(file))
+        .map_err(|_| "Bridge logger already initialized".to_string())?;
+
+    Ok(())
+}
+
+macro_rules! bridge_log {
+    ($($arg:tt)*) => {{
+        let message = format!($($arg)*);
+
+        eprintln!("{}", message);
+
+        if let Some(logger) = BRIDGE_LOG.get() {
+            if let Ok(mut guard) = logger.lock() {
+                if let Some(file) = guard.as_mut() {
+                    let _ = writeln!(file, "{}", message);
+                    let _ = file.flush();
+                }
+            }
+        }
+    }};
+}
 
 /// Internal request parameters for a USB control transfer.
 struct BridgeControlTransferRequest {
@@ -331,9 +371,11 @@ impl UsbBridge {
         let mut data = vec![0u8; length];
         let mut transferred: c_int = 0;
 
-        eprintln!(
+        bridge_log!(
             "[SDT-USB][BRIDGE][IN] request endpoint=0x{:02x} requested={} timeout_ms={}",
-            endpoint, length, timeout_ms
+            endpoint,
+            length,
+            timeout_ms
         );
 
         let result = unsafe {
@@ -347,9 +389,12 @@ impl UsbBridge {
             )
         };
 
-        eprintln!(
+        bridge_log!(
             "[SDT-USB][BRIDGE][IN] result={} transferred={}/{} bytes endpoint=0x{:02x}",
-            result, transferred, length, endpoint
+            result,
+            transferred,
+            length,
+            endpoint
         );
 
         if result != LIBUSB_SUCCESS {
@@ -376,7 +421,7 @@ impl UsbBridge {
 
         let mut transferred: c_int = 0;
 
-        eprintln!(
+        bridge_log!(
             "[SDT-USB][BRIDGE][OUT] request endpoint=0x{:02x} requested={} timeout_ms={}",
             endpoint,
             data.len(),
@@ -394,7 +439,7 @@ impl UsbBridge {
             )
         };
 
-        eprintln!(
+        bridge_log!(
             "[SDT-USB][BRIDGE][OUT] result={} transferred={}/{} bytes endpoint=0x{:02x}",
             result,
             transferred,
@@ -673,10 +718,11 @@ fn parse_fd(value: &str) -> Result<c_int, String> {
     Ok(fd)
 }
 
-fn obtain_fd() -> Result<(OwnedFd, String), String> {
+fn obtain_fd() -> Result<(OwnedFd, String, Option<String>), String> {
     let mut args = env::args().skip(1);
     let mut socket_path = None;
     let mut fd_argument = None;
+    let mut log_file = None;
 
     while let Some(argument) = args.next() {
         if argument == "--socket" {
@@ -685,6 +731,16 @@ fn obtain_fd() -> Result<(OwnedFd, String), String> {
             }
 
             socket_path = Some(args.next().ok_or("--socket requires a path")?);
+        } else if argument == "--log-file" {
+            if log_file.is_some() {
+                return Err("duplicate --log-file argument".into());
+            }
+
+            let value = args.next().ok_or("--log-file requires a path")?;
+            if value.is_empty() {
+                return Err("--log-file path cannot be empty".into());
+            }
+            log_file = Some(value);
         } else if fd_argument.is_none() {
             fd_argument = Some(argument);
         } else {
@@ -723,7 +779,7 @@ fn obtain_fd() -> Result<(OwnedFd, String), String> {
         ));
     }
 
-    Ok((unsafe { OwnedFd::from_raw_fd(fd) }, socket_path))
+    Ok((unsafe { OwnedFd::from_raw_fd(fd) }, socket_path, log_file))
 }
 
 fn run_ipc<S: Read + Write>(bridge: &mut UsbBridge, stream: &mut S) -> Result<(), String> {
@@ -865,20 +921,22 @@ fn run_ipc<S: Read + Write>(bridge: &mut UsbBridge, stream: &mut S) -> Result<()
 }
 
 fn run() -> Result<(), String> {
-    let (fd, socket_path) = obtain_fd()?;
+    let (fd, socket_path, log_file) = obtain_fd()?;
 
-    eprintln!("sdt-usb-bridge: received USB FD {}", fd.as_raw_fd());
+    init_bridge_log(log_file.as_deref())?;
+
+    bridge_log!("sdt-usb-bridge: received USB FD {}", fd.as_raw_fd());
 
     let mut bridge = UsbBridge::open(fd)?;
 
     let mut stream = UnixStream::connect(&socket_path)
         .map_err(|error| format!("failed to connect to provider socket: {error}"))?;
 
-    eprintln!("sdt-usb-bridge: connected to provider");
+    bridge_log!("sdt-usb-bridge: connected to provider");
 
     run_ipc(&mut bridge, &mut stream)?;
 
-    eprintln!("sdt-usb-bridge: IPC session closed");
+    bridge_log!("sdt-usb-bridge: IPC session closed");
 
     Ok(())
 }
@@ -888,7 +946,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
 
         Err(error) => {
-            eprintln!("sdt-usb-bridge: {error}");
+            bridge_log!("sdt-usb-bridge: {error}");
             ExitCode::FAILURE
         }
     }
