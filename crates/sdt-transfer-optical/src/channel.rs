@@ -160,13 +160,24 @@ impl<T: Transport> TransferChannel for OpticalTransferChannel<'_, T> {
 
     fn receive_data(&mut self) -> Result<Packet, ChannelError> {
         loop {
+            eprintln!("[SDT-DIAG] Waiting for optical frame...");
+
             let frame = match self.optical.receive_frame() {
-                Ok(frame) => frame,
+                Ok(frame) => {
+                    eprintln!("[SDT-DIAG] Frame received: {} bytes", frame.len());
+                    frame
+                }
                 Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                    eprintln!("[SDT-DIAG] Invalid optical frame: {}", error);
                     self.handle_invalid_frame()?;
                     continue;
                 }
                 Err(error) => {
+                    eprintln!(
+                        "[SDT-DIAG] Optical receive error: {:?}: {}",
+                        error.kind(),
+                        error
+                    );
                     return Err(ChannelError::Fatal(error.to_string()));
                 }
             };
@@ -177,8 +188,12 @@ impl<T: Transport> TransferChannel for OpticalTransferChannel<'_, T> {
                 })?;
 
                 match codec.open(&frame) {
-                    Ok(packet) => packet,
-                    Err(_) => {
+                    Ok(packet) => {
+                        eprintln!("[SDT-DIAG] AEAD OK: sequence={}", packet.sequence);
+                        packet
+                    }
+                    Err(error) => {
+                        eprintln!("[SDT-DIAG] Packet authentication/decode failed: {}", error);
                         self.handle_invalid_frame()?;
                         continue;
                     }
