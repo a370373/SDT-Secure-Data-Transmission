@@ -23,7 +23,7 @@ use sdt_usb_bridge_protocol::{
 
 use crate::backend::ANDROID_PROVIDER_ID;
 
-const USB_TRANSFER_TIMEOUT_MS: u32 = 5_000;
+const USB_TRANSFER_TIMEOUT_MS: u32 = 20_000;
 const IPC_READ_TIMEOUT_SECS: u64 = 15;
 
 /// Result of a USB control transfer.
