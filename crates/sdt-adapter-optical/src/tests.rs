@@ -120,6 +120,10 @@ impl UsbDeviceIo for MockUsbDevice {
             return Ok(UsbControlTransferResult::In(Vec::new()));
         }
 
+        if request.request == 0x10 {
+            return Ok(UsbControlTransferResult::In(vec![0; 19]));
+        }
+
         let length = request.data.len() as u32;
 
         let transferred = if state.short_control_transfer && length > 0 {

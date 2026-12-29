@@ -1,4 +1,6 @@
 use std::io::{self, Read, Write};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use sdt_driver_cp2102::{Cp2102Driver, UartConfig};
 use sdt_hardware::HardwareHandle;
@@ -125,14 +127,48 @@ impl Write for Cp2102Io {
             return Err(Self::not_connected());
         }
 
-        let stream = self.handle.byte_stream().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotConnected,
-                "hardware session does not expose a byte stream",
-            )
-        })?;
+        {
+            let stream = self.handle.byte_stream().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotConnected,
+                    "hardware session does not expose a byte stream",
+                )
+            })?;
 
-        stream.flush()
+            stream.flush()?;
+        }
+
+        const TX_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+        const TX_POLL_INTERVAL: Duration = Duration::from_millis(2);
+        let deadline = Instant::now() + TX_DRAIN_TIMEOUT;
+
+        loop {
+            let queued = {
+                let usb = self.handle.usb_device().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::NotConnected,
+                        "hardware session does not expose USB control",
+                    )
+                })?;
+
+                self.driver
+                    .tx_queue_len(usb)
+                    .map_err(|error| io::Error::new(io::ErrorKind::Other, error))?
+            };
+
+            if queued == 0 {
+                return Ok(());
+            }
+
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("CP2102 TX queue did not drain: {queued} bytes remain"),
+                ));
+            }
+
+            thread::sleep(TX_POLL_INTERVAL);
+        }
     }
 }
 

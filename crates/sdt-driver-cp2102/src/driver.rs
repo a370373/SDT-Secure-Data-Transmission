@@ -7,6 +7,9 @@ use sdt_hardware::{HardwareIo, UsbControlTransferRequest, UsbControlTransferResu
 use crate::{Cp2102Error, UartConfig, is_cp2102};
 
 const REQUEST_TYPE_HOST_TO_INTERFACE: u8 = 0x41;
+const REQUEST_TYPE_INTERFACE_TO_HOST: u8 = 0xC1;
+const REQUEST_GET_COMM_STATUS: u8 = 0x10;
+const COMM_STATUS_LENGTH: u16 = 19;
 const REQUEST_IFC_ENABLE: u8 = 0x00;
 const REQUEST_SET_LINE_CTL: u8 = 0x03;
 const REQUEST_SET_BAUDRATE: u8 = 0x1E;
@@ -207,6 +210,38 @@ impl Cp2102Driver {
         }
     }
 
+    /// Return the number of bytes still waiting in the CP2102 TX queue.
+    ///
+    /// Uses the CP210x GET_COMM_STATUS interface request.
+    pub fn tx_queue_len(&self, usb: &mut dyn UsbDeviceIo) -> Result<u32, Cp2102Error> {
+        self.ensure_open()?;
+        Self::verify_device(usb)?;
+
+        match usb.control_transfer(UsbControlTransferRequest {
+            request_type: REQUEST_TYPE_INTERFACE_TO_HOST,
+            request: REQUEST_GET_COMM_STATUS,
+            value: 0,
+            index: self.interface_number as u16,
+            length: COMM_STATUS_LENGTH,
+            data: &[],
+            timeout_ms: 1_000,
+        })? {
+            UsbControlTransferResult::In(data) if data.len() == COMM_STATUS_LENGTH as usize => {
+                let bytes: [u8; 4] = data[12..16]
+                    .try_into()
+                    .expect("validated CP210x status length");
+                Ok(u32::from_le_bytes(bytes))
+            }
+            UsbControlTransferResult::In(data) => Err(Cp2102Error::ControlTransferLengthMismatch {
+                expected: COMM_STATUS_LENGTH as u32,
+                actual: data.len() as u32,
+            }),
+            UsbControlTransferResult::Out { .. } => {
+                Err(Cp2102Error::UnexpectedControlTransferResult)
+            }
+        }
+    }
+
     /// Read bytes from the configured CP2102 byte stream.
     ///
     /// A successful read may return fewer bytes than requested.
@@ -302,6 +337,7 @@ mod tests {
         pub(super) fail_control_request: Option<u8>,
         pub(super) short_control_transfer: bool,
         pub(super) return_control_in: bool,
+        pub(super) comm_status: Vec<u8>,
         pub(super) alternate_settings: Vec<(u8, u8)>,
         pub(super) endpoint_configs: Vec<(u8, u8, u8, u8)>,
     }
@@ -359,6 +395,7 @@ mod tests {
                 fail_control_request: None,
                 short_control_transfer: false,
                 return_control_in: false,
+                comm_status: vec![0; 19],
                 alternate_settings: Vec::new(),
                 endpoint_configs: Vec::new(),
             }
@@ -411,6 +448,10 @@ mod tests {
 
             if self.return_control_in {
                 return Ok(UsbControlTransferResult::In(Vec::new()));
+            }
+
+            if request == REQUEST_GET_COMM_STATUS {
+                return Ok(UsbControlTransferResult::In(self.comm_status.clone()));
             }
 
             let transferred = if self.short_control_transfer && !data.is_empty() {
@@ -557,6 +598,39 @@ mod tests {
             usb.control_calls[2].value,
             UartConfig::default().line_control_value()
         );
+    }
+
+    #[test]
+    fn tx_queue_len_reads_little_endian_status_field() {
+        let mut usb = MockUsbDevice::new();
+        let mut driver = Cp2102Driver::attach(&mut usb).unwrap();
+
+        usb.comm_status[12..16].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+
+        assert_eq!(driver.tx_queue_len(&mut usb).unwrap(), 0x1234_5678);
+
+        let call = usb.control_calls.last().unwrap();
+        assert_eq!(call.request_type, 0xC1);
+        assert_eq!(call.request, 0x10);
+        assert_eq!(call.value, 0);
+        assert_eq!(call.index, 0);
+        assert_eq!(call.length, 19);
+        assert!(call.data.is_empty());
+    }
+
+    #[test]
+    fn tx_queue_len_rejects_short_status_response() {
+        let mut usb = MockUsbDevice::new();
+        let mut driver = Cp2102Driver::attach(&mut usb).unwrap();
+        usb.comm_status.truncate(18);
+
+        assert!(matches!(
+            driver.tx_queue_len(&mut usb),
+            Err(Cp2102Error::ControlTransferLengthMismatch {
+                expected: 19,
+                actual: 18
+            })
+        ));
     }
 
     #[test]
