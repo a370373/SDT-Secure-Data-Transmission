@@ -472,6 +472,11 @@ impl Read for TermuxUsbSession {
                 .max(endpoints.in_max_packet_size)
                 .min(MAX_USB_TRANSFER_SIZE);
 
+            eprintln!(
+                "[SDT-USB][PROVIDER][IN] request endpoint=0x{:02x} requested={} timeout_ms={}",
+                endpoints.in_endpoint, length, USB_TRANSFER_TIMEOUT_MS
+            );
+
             let response = self
                 .request(&BridgeRequest::BulkRead {
                     endpoint: endpoints.in_endpoint,
@@ -485,11 +490,20 @@ impl Read for TermuxUsbSession {
                     } else {
                         io::ErrorKind::Other
                     };
+                    eprintln!(
+                        "[SDT-USB][PROVIDER][IN] error endpoint=0x{:02x}: {}",
+                        endpoints.in_endpoint, message
+                    );
                     io::Error::new(kind, message)
                 })?;
 
             match response {
                 BridgeResponse::BulkData(data) => {
+                    eprintln!(
+                        "[SDT-USB][PROVIDER][IN] response endpoint=0x{:02x} received={} bytes",
+                        endpoints.in_endpoint,
+                        data.len()
+                    );
                     if data.len() > length {
                         return Err(io::Error::new(
                             io::ErrorKind::InvalidData,
@@ -555,17 +569,32 @@ impl Write for TermuxUsbSession {
 
         let length = buffer.len().min(MAX_USB_TRANSFER_SIZE);
 
+        eprintln!(
+            "[SDT-USB][PROVIDER][OUT] request endpoint=0x{:02x} requested={} timeout_ms={}",
+            endpoints.out_endpoint, length, USB_TRANSFER_TIMEOUT_MS
+        );
+
         let response = self
             .request(&BridgeRequest::BulkWrite {
                 endpoint: endpoints.out_endpoint,
                 data: buffer[..length].to_vec(),
                 timeout_ms: USB_TRANSFER_TIMEOUT_MS,
             })
-            .map_err(|error| io::Error::other(error.to_string()))?;
+            .map_err(|error| {
+                eprintln!(
+                    "[SDT-USB][PROVIDER][OUT] error endpoint=0x{:02x}: {}",
+                    endpoints.out_endpoint, error
+                );
+                io::Error::other(error.to_string())
+            })?;
 
         match response {
             BridgeResponse::TransferComplete { transferred } => {
                 let transferred = transferred as usize;
+                eprintln!(
+                    "[SDT-USB][PROVIDER][OUT] completed endpoint=0x{:02x} transferred={}/{} bytes",
+                    endpoints.out_endpoint, transferred, length
+                );
 
                 if transferred > length {
                     return Err(io::Error::new(

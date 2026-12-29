@@ -331,6 +331,11 @@ impl UsbBridge {
         let mut data = vec![0u8; length];
         let mut transferred: c_int = 0;
 
+        eprintln!(
+            "[SDT-USB][BRIDGE][IN] request endpoint=0x{:02x} requested={} timeout_ms={}",
+            endpoint, length, timeout_ms
+        );
+
         let result = unsafe {
             libusb_bulk_transfer(
                 self.handle.as_ptr(),
@@ -341,6 +346,11 @@ impl UsbBridge {
                 timeout_ms,
             )
         };
+
+        eprintln!(
+            "[SDT-USB][BRIDGE][IN] result={} transferred={}/{} bytes endpoint=0x{:02x}",
+            result, transferred, length, endpoint
+        );
 
         if result != LIBUSB_SUCCESS {
             return Err(libusb_error("libusb_bulk_transfer (read)", result));
@@ -366,6 +376,13 @@ impl UsbBridge {
 
         let mut transferred: c_int = 0;
 
+        eprintln!(
+            "[SDT-USB][BRIDGE][OUT] request endpoint=0x{:02x} requested={} timeout_ms={}",
+            endpoint,
+            data.len(),
+            timeout_ms
+        );
+
         let result = unsafe {
             libusb_bulk_transfer(
                 self.handle.as_ptr(),
@@ -376,6 +393,14 @@ impl UsbBridge {
                 timeout_ms,
             )
         };
+
+        eprintln!(
+            "[SDT-USB][BRIDGE][OUT] result={} transferred={}/{} bytes endpoint=0x{:02x}",
+            result,
+            transferred,
+            data.len(),
+            endpoint
+        );
 
         if result != LIBUSB_SUCCESS {
             return Err(format!(
