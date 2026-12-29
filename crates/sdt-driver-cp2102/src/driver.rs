@@ -586,11 +586,11 @@ mod tests {
         assert_eq!(usb.control_calls[0].request, 0x00);
         assert_eq!(usb.control_calls[0].value, 1);
 
-        // Set baud rate to 9600.
+        // Set baud rate to 2400.
         assert_eq!(usb.control_calls[1].request, 0x1E);
         assert_eq!(usb.control_calls[1].value, 0);
         assert_eq!(usb.control_calls[1].length, 4);
-        assert_eq!(usb.control_calls[1].data, 9600u32.to_le_bytes());
+        assert_eq!(usb.control_calls[1].data, 2400u32.to_le_bytes());
 
         // Set line control.
         assert_eq!(usb.control_calls[2].request, 0x03);

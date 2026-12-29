@@ -937,7 +937,7 @@ fn open_optical_adapter(manager: &HardwareManager) -> Result<OpticalAdapter> {
     let handle = select_cp2102(manager)?;
     let adapter = OpticalAdapter::new(handle, UartConfig::default())?;
 
-    println!("CP2102 已開啟，UART：9600 8N1");
+    println!("CP2102 已開啟，UART：2400 8N1");
     Ok(adapter)
 }
 

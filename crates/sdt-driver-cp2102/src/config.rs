@@ -35,7 +35,7 @@ pub struct UartConfig {
 impl Default for UartConfig {
     fn default() -> Self {
         Self {
-            baud_rate: 9_600,
+            baud_rate: 2_400,
             data_bits: DataBits::Eight,
             parity: Parity::None,
             stop_bits: StopBits::One,
@@ -88,11 +88,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_config_is_9600_8n1() {
+    fn default_config_is_2400_8n1() {
         assert_eq!(
             UartConfig::default(),
             UartConfig {
-                baud_rate: 9_600,
+                baud_rate: 2_400,
                 data_bits: DataBits::Eight,
                 parity: Parity::None,
                 stop_bits: StopBits::One,
