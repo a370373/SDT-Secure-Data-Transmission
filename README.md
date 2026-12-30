@@ -1002,7 +1002,7 @@ Responsibilities
 
 Default UART Configuration
 ```
-Baud Rate : 9600
+Baud Rate : 2400
 Data Bits : 8
 Parity    : None
 Stop Bits : 1
