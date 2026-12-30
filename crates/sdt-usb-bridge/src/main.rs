@@ -24,6 +24,7 @@ use sdt_usb_bridge_protocol::{
 const TERMUX_USB_FD_ENV: &str = "TERMUX_USB_FD";
 const LIBUSB_OPTION_NO_DEVICE_DISCOVERY: c_int = 2;
 const LIBUSB_SUCCESS: c_int = 0;
+const LIBUSB_ERROR_TIMEOUT: c_int = -7;
 
 const F_GETFD: c_int = 1;
 
@@ -397,12 +398,20 @@ impl UsbBridge {
             endpoint
         );
 
-        if result != LIBUSB_SUCCESS {
-            return Err(libusb_error("libusb_bulk_transfer (read)", result));
-        }
-
         if transferred < 0 || transferred as usize > data.len() {
             return Err("libusb returned an invalid read length".into());
+        }
+
+        if result != LIBUSB_SUCCESS {
+            // Preserve partial data returned together with a timeout.
+            if result != LIBUSB_ERROR_TIMEOUT || transferred == 0 {
+                return Err(libusb_error("libusb_bulk_transfer (read)", result));
+            }
+
+            bridge_log!(
+                "[SDT-USB][BRIDGE][IN] partial data preserved after timeout: {} bytes",
+                transferred
+            );
         }
 
         data.truncate(transferred as usize);
