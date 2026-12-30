@@ -456,18 +456,26 @@ impl UsbBridge {
             endpoint
         );
 
-        if result != LIBUSB_SUCCESS {
-            return Err(format!(
-                "{}; endpoint=0x{:02x}; transferred={}/{} bytes",
-                libusb_error("libusb_bulk_transfer (write)", result),
-                endpoint,
-                transferred,
-                data.len(),
-            ));
-        }
-
         if transferred < 0 || transferred as usize > data.len() {
             return Err("libusb returned an invalid write length".into());
+        }
+
+        if result != LIBUSB_SUCCESS {
+            if result == LIBUSB_ERROR_TIMEOUT && transferred > 0 {
+                bridge_log!(
+                    "[SDT-USB][BRIDGE][OUT] partial data preserved after timeout: {}/{} bytes",
+                    transferred,
+                    data.len()
+                );
+            } else {
+                return Err(format!(
+                    "{}; endpoint=0x{:02x}; transferred={}/{} bytes",
+                    libusb_error("libusb_bulk_transfer (write)", result),
+                    endpoint,
+                    transferred,
+                    data.len(),
+                ));
+            }
         }
 
         Ok(BridgeResponse::TransferComplete {
