@@ -175,6 +175,6 @@ mod tests {
 
 mod transfer;
 pub use transfer::{
-    OpticalTransferError, receive_file_optical, receive_file_optical_with_progress,
-    send_file_optical, send_file_optical_with_progress,
+    OPTICAL_CHUNK_POLICY, OpticalTransferError, receive_file_optical,
+    receive_file_optical_with_progress, send_file_optical, send_file_optical_with_progress,
 };

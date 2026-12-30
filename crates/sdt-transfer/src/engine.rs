@@ -2,7 +2,7 @@ use std::io::{Read, Seek};
 use std::sync::Arc;
 
 use sdt_core::{RetryConfig, Sender};
-use sdt_protocol::{ControlMessage, MAX_PAYLOAD_SIZE, Packet};
+use sdt_protocol::{ControlMessage, Packet};
 use sdt_session::{CoordinatorError, CoordinatorEvent, SessionTransferCoordinator};
 
 use crate::{ChannelError, TransferChannel};
@@ -38,10 +38,7 @@ impl std::fmt::Display for TransferEngineError {
                 write!(f, "source file has not been verified")
             }
             Self::InvalidChunkSize(size) => {
-                write!(
-                    f,
-                    "chunk size {size} exceeds protocol maximum {MAX_PAYLOAD_SIZE}"
-                )
+                write!(f, "chunk size {size} violates the channel chunk policy")
             }
         }
     }
@@ -111,7 +108,10 @@ impl TransferEngine {
 
         let metadata = sender.metadata();
 
-        if metadata.chunk_size as usize > MAX_PAYLOAD_SIZE {
+        if !channel
+            .chunk_policy()
+            .validate(metadata.chunk_size as usize)
+        {
             return Err(TransferEngineError::InvalidChunkSize(metadata.chunk_size));
         }
 
@@ -330,6 +330,10 @@ mod tests {
     }
 
     impl TransferChannel for FakeChannel {
+        fn chunk_policy(&self) -> sdt_core::ChunkPolicy {
+            sdt_core::ChunkPolicy::Maximum(4096)
+        }
+
         fn send_data(&mut self, _packet: &Packet) -> Result<(), ChannelError> {
             self.sent_packets += 1;
             Ok(())

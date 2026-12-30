@@ -1,4 +1,6 @@
 use std::io;
+
+use sdt_core::ChunkPolicy;
 use std::time::Duration;
 
 use sdt_crypto::{OpticalDirection, derive_optical_direction_key};
@@ -143,6 +145,10 @@ impl<'a, T: Transport> OpticalTransferChannel<'a, T> {
 }
 
 impl<T: Transport> TransferChannel for OpticalTransferChannel<'_, T> {
+    fn chunk_policy(&self) -> ChunkPolicy {
+        ChunkPolicy::Fixed(256)
+    }
+
     fn send_data(&mut self, packet: &Packet) -> Result<(), ChannelError> {
         let codec = self
             .codec

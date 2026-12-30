@@ -1,7 +1,7 @@
 use std::io::{Read, Seek, Write};
 
 use sdt_core::{Chunk, ChunkStatus, ReassemblyError, Receiver, TransferMetadata};
-use sdt_protocol::{ControlMessage, MAX_PAYLOAD_SIZE, NackReason};
+use sdt_protocol::{ControlMessage, NackReason};
 
 use crate::{ChannelError, TransferChannel, TransferEngine, TransferEngineError};
 
@@ -34,7 +34,10 @@ impl TransferEngine {
 
         let (transfer_id, metadata) = Self::wait_for_transfer_start(channel)?;
 
-        if metadata.chunk_size as usize > MAX_PAYLOAD_SIZE {
+        if !channel
+            .chunk_policy()
+            .validate(metadata.chunk_size as usize)
+        {
             channel.send_control(&ControlMessage::TransferAbort {
                 transfer_id,
                 reason: 1,
@@ -249,6 +252,10 @@ mod tests {
     }
 
     impl TransferChannel for FakeChannel {
+        fn chunk_policy(&self) -> sdt_core::ChunkPolicy {
+            sdt_core::ChunkPolicy::Maximum(4096)
+        }
+
         fn send_data(&mut self, _packet: &Packet) -> Result<(), ChannelError> {
             Ok(())
         }
@@ -321,7 +328,7 @@ mod tests {
 
         if let Some(ControlMessage::TransferStart { chunk_size, .. }) = channel.controls.front_mut()
         {
-            *chunk_size = (MAX_PAYLOAD_SIZE as u32).saturating_add(1);
+            *chunk_size = (sdt_protocol::MAX_PAYLOAD_SIZE as u32).saturating_add(1);
         } else {
             panic!("expected TransferStart");
         }

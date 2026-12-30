@@ -1,3 +1,4 @@
+use sdt_core::ChunkPolicy;
 use std::fmt;
 
 use sdt_protocol::{ControlMessage, Packet};
@@ -28,6 +29,8 @@ impl fmt::Display for ChannelError {
 impl std::error::Error for ChannelError {}
 
 pub trait TransferChannel {
+    fn chunk_policy(&self) -> ChunkPolicy;
+
     fn send_data(&mut self, packet: &Packet) -> Result<(), ChannelError>;
 
     fn receive_data(&mut self) -> Result<Packet, ChannelError>;

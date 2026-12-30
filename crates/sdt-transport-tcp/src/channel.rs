@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use sdt_core::ChunkPolicy;
+
 use sdt_protocol::{ControlMessage, Packet};
 use sdt_transfer::{ChannelError, TransferChannel};
 
@@ -45,6 +47,10 @@ fn map_secure_error(error: SecureTcpError) -> ChannelError {
 }
 
 impl TransferChannel for TcpTransferChannel<'_> {
+    fn chunk_policy(&self) -> ChunkPolicy {
+        ChunkPolicy::Maximum(4096)
+    }
+
     fn send_data(&mut self, packet: &Packet) -> Result<(), ChannelError> {
         let encoded = packet
             .encode()

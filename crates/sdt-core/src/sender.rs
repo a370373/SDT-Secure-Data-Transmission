@@ -1,4 +1,5 @@
 use crate::chunk::{Chunk, ChunkReader, DEFAULT_CHUNK_SIZE};
+use crate::chunk_policy::ChunkPolicy;
 use crate::hash::sha256_reader;
 use crate::metadata::TransferMetadata;
 
@@ -54,6 +55,19 @@ impl<R: Read + Seek> Sender<R> {
             bytes_read: 0,
             verified: false,
         })
+    }
+
+    /// Create a sender using a transport-provided chunk policy.
+    pub fn new_with_policy(reader: R, policy: ChunkPolicy) -> io::Result<Self> {
+        Self::new(reader, policy.chunk_size()?)
+    }
+
+    /// Open a file in read-only mode using a transport-provided policy.
+    pub fn from_path_with_policy<P: AsRef<Path>>(
+        path: P,
+        policy: ChunkPolicy,
+    ) -> io::Result<Sender<File>> {
+        Self::from_path(path, policy.chunk_size()?)
     }
 
     /// Open a file in read-only mode.

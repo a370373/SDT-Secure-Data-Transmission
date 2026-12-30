@@ -633,6 +633,6 @@ mod channel;
 mod transfer;
 
 pub use transfer::{
-    TransferError, receive_file, receive_file_with_progress, send_file, send_file_with_progress,
-    send_file_with_timeout, send_file_with_timeout_with_progress,
+    TCP_CHUNK_POLICY, TransferError, receive_file, receive_file_with_progress, send_file,
+    send_file_with_progress, send_file_with_timeout, send_file_with_timeout_with_progress,
 };

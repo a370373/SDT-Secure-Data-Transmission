@@ -117,7 +117,8 @@ fn send(address: &str, source: &Path, key_path: &Path) -> Result<()> {
         return Err("來源路徑不是一般檔案".into());
     }
 
-    let mut sender = Sender::<File>::from_path_default(source)?;
+    let mut sender =
+        Sender::<File>::from_path_with_policy(source, sdt_transport_tcp::TCP_CHUNK_POLICY)?;
     let metadata = sender.metadata().clone();
 
     println!("正在連線至 {address} ...");
@@ -257,7 +258,8 @@ fn send_optical_with_backend<T: Transport>(
         return Err("來源路徑不是一般檔案".into());
     }
 
-    let mut sender = Sender::<File>::from_path_default(source)?;
+    let mut sender =
+        Sender::<File>::from_path_with_policy(source, sdt_transfer_optical::OPTICAL_CHUNK_POLICY)?;
     let metadata = sender.metadata().clone();
 
     println!("正在建立 Secure TCP 控制連線至 {address} ...");

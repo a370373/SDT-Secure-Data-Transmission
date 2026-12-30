@@ -1,5 +1,4 @@
 use sdt_core::{RetryConfig, Sender};
-use sdt_protocol::MAX_PAYLOAD_SIZE;
 
 use crate::SecureTcpTransport;
 use crate::channel::TcpTransferChannel;
@@ -8,6 +7,8 @@ use sdt_transfer::{ChannelError, TransferEngine, TransferEngineError};
 use std::fmt;
 use std::io::{Read, Seek, Write};
 use std::time::Duration;
+
+pub const TCP_CHUNK_POLICY: sdt_core::ChunkPolicy = sdt_core::ChunkPolicy::Maximum(4096);
 
 const DEFAULT_ACK_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -124,12 +125,6 @@ where
 
     let metadata = sender.metadata().clone();
     metadata.validate().map_err(debug_error)?;
-
-    if metadata.chunk_size as usize > MAX_PAYLOAD_SIZE {
-        return Err(TransferError::new(
-            "Chunk size 超過 Protocol Payload 上限 4096 bytes",
-        ));
-    }
 
     let mut channel = TcpTransferChannel::with_ack_timeout(transport, ack_timeout);
 

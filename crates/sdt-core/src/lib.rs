@@ -3,6 +3,8 @@
 //! Transport-independent file transfer engine.
 
 pub mod chunk;
+pub mod chunk_policy;
+pub use chunk_policy::ChunkPolicy;
 pub mod reassemble;
 
 pub use chunk::{Chunk, ChunkReader, DEFAULT_CHUNK_SIZE};

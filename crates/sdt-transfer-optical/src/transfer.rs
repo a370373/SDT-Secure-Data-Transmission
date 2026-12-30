@@ -2,13 +2,15 @@ use std::fmt;
 use std::io::{Read, Seek, Write};
 use std::time::Duration;
 
-use sdt_core::{RetryConfig, Sender};
+use sdt_core::{ChunkPolicy, RetryConfig, Sender};
 use sdt_crypto::generate_nonce;
 use sdt_transport::Transport;
 use sdt_transport_tcp::{SecureTcpError, SecureTcpTransport};
 
 use crate::channel::OpticalTransferChannel;
 use sdt_transfer::TransferEngine;
+
+pub const OPTICAL_CHUNK_POLICY: ChunkPolicy = ChunkPolicy::Fixed(256);
 
 #[derive(Debug)]
 pub enum OpticalTransferError {
